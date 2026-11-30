@@ -226,16 +226,8 @@ class PreparacaoBaseServiceTest {
                 .stream()
                 .anyMatch(a -> a.getId().equals(efetivacao.anexoCampanhaId()));
         assertThat(anexado).isTrue();
-        // Análise estatística roda de forma assíncrona após o commit da efetivação
-        Integer alertasGerados = 0;
-        for (int i = 0; i < 50; i++) {
-            alertasGerados = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM tb_alerta_estatistico WHERE lote_preparacao_id = ?",
-                    Integer.class, loteDTO.id());
-            if (alertasGerados != null && alertasGerados == 1) break;
-            Thread.sleep(100);
-        }
-        assertThat(alertasGerados).isEqualTo(1);
+        // A efetivação não agenda mais detecção de anomalias.
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tb_alerta_estatistico WHERE lote_preparacao_id = ?", Integer.class, loteDTO.id())).isZero();
     }
 
     @Test

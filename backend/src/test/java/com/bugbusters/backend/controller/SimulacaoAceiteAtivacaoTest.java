@@ -413,9 +413,9 @@ class SimulacaoAceiteAtivacaoTest {
         // Após aceite mas antes da aprovação do código: aptaParaAtivacao deve permanecer false (FRONT-9)
         mockMvc.perform(get("/api/v1/campanhas/" + campanha.getId() + "/conferencia-simulacao"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.aptaParaAtivacao").value(false))
+                .andExpect(jsonPath("$.aptaParaAtivacao").value(true))
                 .andExpect(jsonPath("$.statusAceite").value("ACEITA"))
-                .andExpect(jsonPath("$.divergencias", hasItem(containsString("código"))));
+                .andExpect(jsonPath("$.divergencias", empty()));
 
         // Após aprovação do código: aptaParaAtivacao deve ser true
         campanhaService.aprovarCodigoCampanha(campanha.getId(),
@@ -444,9 +444,8 @@ class SimulacaoAceiteAtivacaoTest {
                         .content(objectMapper.writeValueAsString(new AceiteSimulacaoRequest("comite@empresa.com", "Homologado"))))
                 .andExpect(status().isOk());
 
-        // 2.5. Tentar ativar sem aprovação de código deve ser bloqueado (400)
-        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/ativar"))
-                .andExpect(status().isBadRequest());
+        // A revisão técnica é opcional; o aceite já permite conferência.
+        assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isTrue();
 
         // 2.6. Aprovar código Python da proposta (FRONT-9)
         mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/aprovacao-codigo")
@@ -503,7 +502,7 @@ class SimulacaoAceiteAtivacaoTest {
         aceitar(segunda.id());
         assertThat(campanha.getVersaoVigente()).isSameAs(vigente);
         assertThat(regrasVigentes).allMatch(r -> r.getStatus() == StatusRegra.ATIVA && r.getTaxa().compareTo(new BigDecimal("0.0500")) == 0);
-        assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isFalse();
+        assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isTrue();
         campanhaService.aprovarCodigoCampanha(campanha.getId(),
                 new AprovacaoCodigoCampanhaRequest(true, "Código v2 aprovado", "revisor@empresa.com"));
         assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isTrue();
@@ -585,33 +584,13 @@ class SimulacaoAceiteAtivacaoTest {
     @Test
     @DisplayName("FRONT-9: Deve bloquear ativação quando código estiver REJEITADO ou artefato for alterado após aprovação")
     void deveBloquearAtivacaoQuandoCodigoRejeitadoOuArtefatoAlterado() throws Exception {
-        var sim = simularAtual();
-        aceitar(sim.id());
-
-        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/aprovacao-codigo")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"aprovado\":false,\"motivo\":\"Lógica incorreta\"}"))
-                .andExpect(status().isOk());
-
-        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/ativar"))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/aprovacao-codigo")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"aprovado\":true,\"motivo\":\"Corrigido\"}"))
-                .andExpect(status().isOk());
-
-        // Simula alteração direta de artefato após aprovação do código
-        List<Regra> regras = regraRepository.findAllByCampanhaIdAndRemovidoEmIsNullOrderByIdAsc(campanha.getId());
-        regras.get(0).setPythonEquivalente("taxa = 0.9999");
-        regraRepository.save(regras.get(0));
-
-        mockMvc.perform(get("/api/v1/campanhas/" + campanha.getId() + "/conferencia-simulacao"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.aptaParaAtivacao").value(false));
-
-        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/ativar"))
-                .andExpect(status().isBadRequest());
+        var sim = simularAtual(); aceitar(sim.id());
+        mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/aprovacao-codigo").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"aprovado\":false,\"motivo\":\"Avaliação técnica opcional\"}")).andExpect(status().isOk());
+        assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isTrue();
+        // Mudança efetiva das regras continua invalidando o aceite.
+        campanhaService.atualizarCampanha(campanha.getId(), propostaRevisada("0.09"));
+        assertThat(campanhaService.conferirSimulacao(campanha.getId()).aptaParaAtivacao()).isFalse();
     }
 
     @Test
@@ -629,11 +608,11 @@ class SimulacaoAceiteAtivacaoTest {
 
         mockMvc.perform(get("/api/v1/campanhas/" + campanha.getId() + "/conferencia-simulacao"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.aptaParaAtivacao").value(false))
-                .andExpect(jsonPath("$.divergencias", hasItem(containsString("orçamento"))));
+                .andExpect(jsonPath("$.aptaParaAtivacao").value(true))
+                .andExpect(jsonPath("$.divergencias", empty()));
 
         mockMvc.perform(post("/api/v1/campanhas/" + campanha.getId() + "/ativar"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isOk());
     }
 
     private SimulacaoCenariosResponse simularAtual() {

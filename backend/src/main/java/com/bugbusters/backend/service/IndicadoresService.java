@@ -87,11 +87,10 @@ public class IndicadoresService {
 
         List<Campanha> revisoesAbertas = campanhasElegiveis.stream().filter(this::temRevisaoAberta).toList();
         List<Campanha> aguardandoGerente = revisoesAbertas.stream().filter(this::aguardandoGerente).toList();
-        List<Campanha> semOrcamento = revisoesAbertas.stream()
-                .filter(c -> !c.orcamentoConfirmadoParaRevisao()).toList();
-        List<CampanhaVersao> codigoPendente = todasVersoes.stream()
+        List<Campanha> semOrcamento = List.of();
+        List<CampanhaVersao> codigoPendente = perfil == PapelUsuario.ANALISTA_CODIGO ? todasVersoes.stream()
                 .filter(v -> v.getStatus() == StatusVersaoCampanha.PROPOSTA)
-                .filter(v -> v.getStatusAprovacaoCodigo() != StatusAprovacaoCodigo.APROVADO).toList();
+                .filter(v -> v.getStatusAprovacaoCodigo() != StatusAprovacaoCodigo.APROVADO).toList() : List.of();
         List<LotePreparacao> lotesComImpedimento = todosLotes.stream()
                 .filter(l -> "EM_PREPARACAO".equals(l.getStatus()))
                 .filter(l -> l.getLinhasImpeditivas() > 0).toList();
@@ -103,8 +102,8 @@ public class IndicadoresService {
         campanha.put("aguardandoGerente", (long) aguardandoGerente.size());
 
         Map<String, Long> pendencia = new LinkedHashMap<>();
-        pendencia.put("orcamentoNaoConfirmado", (long) semOrcamento.size());
-        pendencia.put("revisaoCodigo", (long) codigoPendente.size());
+
+
         pendencia.put("lotesComImpedimento", (long) lotesComImpedimento.size());
         pendencia.put("total", pendencia.values().stream().mapToLong(Long::longValue).sum());
 

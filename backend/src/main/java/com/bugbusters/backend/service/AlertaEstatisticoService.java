@@ -87,18 +87,7 @@ public class AlertaEstatisticoService {
      * evitando que o cálculo de alertas bloqueie a transação e o retorno HTTP ao usuário.
      */
     public void agendarAnalisePosCommit(UUID loteId) {
-        if (loteId == null) return;
-        Runnable tarefa = () -> executarAnaliseAssincrona(loteId);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    despacharAssincrono(tarefa);
-                }
-            });
-        } else {
-            despacharAssincrono(tarefa);
-        }
+        // Detecção estatística retirada do fluxo. Nenhuma análise é agendada.
     }
 
     private void despacharAssincrono(Runnable tarefa) {

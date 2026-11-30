@@ -233,7 +233,7 @@ class SimulacaoPythonIntegrationTest {
         mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python", campanhaId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isCreated());
     }
 
     @Test
@@ -383,12 +383,10 @@ class SimulacaoPythonIntegrationTest {
         var req=new SimulacaoPythonRequest("2026-07",null,50,0,false,false,false,solicitacao);
         String body=objectMapper.writeValueAsString(req);
         var res=mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id).contentType(MediaType.APPLICATION_JSON).content(body))
-            .andExpect(status().isCreated()).andExpect(jsonPath("$.analise.statusSugestoes").value("NAO_SOLICITADA"))
-            .andExpect(jsonPath("$.analise.explicacoes.length()").value(4)).andReturn();
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.analise").doesNotExist()).andReturn();
         String simId=objectMapper.readTree(res.getResponse().getContentAsString()).path("id").asText();
         entityManager.flush();entityManager.clear();
-        mockMvc.perform(get("/api/v1/simulacoes/{id}",simId)).andExpect(status().isOk()).andExpect(jsonPath("$.analise.execucaoId").value(simId));
-        mockMvc.perform(get("/api/v1/simulacoes/{id}/analise-python",simId)).andExpect(status().isOk()).andExpect(jsonPath("$.execucaoId").value(simId));
+        mockMvc.perform(get("/api/v1/simulacoes/{id}",simId)).andExpect(status().isOk()).andExpect(jsonPath("$.analise").doesNotExist());
         long quantidade=simulacaoRepository.count();
         mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(simId));
@@ -401,41 +399,38 @@ class SimulacaoPythonIntegrationTest {
     @Test
     void aplicaAlternativaSomenteNoRascunhoEExigeNovaRevisaoESimulacao() throws Exception {
         Long id=criarCampanhaComRegra();
-        Campanha c=campanhaRepository.findById(id).orElseThrow();
-        c.setOrcamento(new BigDecimal("450"));c.getVersaoProposta().setOrcamento(new BigDecimal("450"));
-        campanhaRepository.saveAndFlush(c);aprovarProgramaPython(id);
-        sandboxMock.registrarSugestoes(payload -> {
-            String regraId=payload.path("propostas").get(0).path("idLocal").asText();
-            java.util.List<java.util.Map<String,Object>> resultados=new java.util.ArrayList<>(), alternativas=new java.util.ArrayList<>();
-            int idx=0;
-            for(String fator:List.of("0.8","1","1.2","1.5")) {
-                BigDecimal f=new BigDecimal(fator);String taxa=List.of("0.05","0.04","0.035","0.03").get(idx++);
-                resultados.add(java.util.Map.of("multiplicadorVendas",fator,"totalComissao",new BigDecimal("500").multiply(f),"custoContratual",new BigDecimal("300").multiply(f)));
-                alternativas.add(java.util.Map.of("multiplicadorVendas",fator,"status",fator.equals("0.8")?"NAO_NECESSARIA":"ENQUADRADA",
-                    "custoPropostoRecalculado",new BigDecimal("10000").multiply(f).multiply(new BigDecimal(taxa)),
-                    "alteracoes",List.of(java.util.Map.of("idLocal",regraId,"campo","taxa","antes","0.05","depois",taxa))));
-            } return java.util.Map.of("resultados",resultados,"calibracoes",alternativas);
-        });
         var res=mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id).contentType(MediaType.APPLICATION_JSON)
             .content(objectMapper.writeValueAsString(new SimulacaoPythonRequest("2026-07",null,50,0,false,false,true))))
-            .andExpect(status().isCreated()).andExpect(jsonPath("$.analise.statusSugestoes").value("OK"))
-            .andExpect(jsonPath("$.analise.calibracoes[1].status").value("ENQUADRADA")).andReturn();
-        JsonNode resultado=objectMapper.readTree(res.getResponse().getContentAsString());
-        UUID sid=UUID.fromString(resultado.path("id").asText());
-        var sim=simulacaoRepository.findById(sid).orElseThrow();
-        assertThat(sim.getCampanhaVersao().getProgramaPythonAprovado()).isNotNull();
-        var req=new com.bugbusters.backend.dto.simulacao.AplicarCalibracaoRequest("100%",c.getVersaoControle(),resultado.path("checksumPython").asText());
-        var aplicacao=mockMvc.perform(post("/api/v1/simulacoes/{id}/calibracoes/aplicar",sid).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(req))).andReturn();
-        assertThat(aplicacao.getResponse().getStatus()).withFailMessage(aplicacao.getResponse().getContentAsString()).isEqualTo(200);
-        assertThat(objectMapper.readTree(aplicacao.getResponse().getContentAsString()).path("statusAprovacao").asText()).isEqualTo("PENDENTE_REVISAO");
-        assertThat(sim.getStatusAceite()).isEqualTo(StatusAceiteSimulacao.INVALIDADA);
-        assertThat(c.getVersaoProposta().getProgramaPythonAprovado()).isNull();
-        assertThat(c.getVersaoProposta().getUltimaEtapa()).isEqualTo(2);
-        mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id).contentType(MediaType.APPLICATION_JSON)
-            .content(objectMapper.writeValueAsString(new SimulacaoPythonRequest("2026-07",null,50,0,false,false))))
-            .andExpect(status().isBadRequest());
-        mockMvc.perform(post("/api/v1/simulacoes/{id}/calibracoes/aplicar",sid).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(req)))
-            .andExpect(status().isConflict());
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.analise").doesNotExist()).andReturn();
+        String sid=objectMapper.readTree(res.getResponse().getContentAsString()).path("id").asText();
+        mockMvc.perform(post("/api/v1/simulacoes/{id}/calibracoes/aplicar",sid).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deveRegenerarProgramaAposEditarRegrasSemExigirAvaliacaoTecnica() throws Exception {
+        Long id=criarCampanhaComRegra();
+        String request="{\"competencia\":\"2026-07\"}";
+        var primeira=mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id)
+            .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isCreated()).andReturn();
+        JsonNode resultado1=objectMapper.readTree(primeira.getResponse().getContentAsString());
+        var atual=objectMapper.readTree(mockMvc.perform(get("/api/v1/campanhas/{id}",id)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var payload=objectMapper.createObjectNode();
+        for(String campo:List.of("titulo","textoOriginal","dataInicio","dataFim","regras")) payload.set(campo,atual.path(campo).deepCopy());
+        payload.put("estado","DRAFT");
+        var regra=(com.fasterxml.jackson.databind.node.ObjectNode)payload.path("regras").get(0);
+        regra.put("taxa",new BigDecimal("0.06")); regra.put("valorAjuste",new BigDecimal("0.06"));
+        mockMvc.perform(put("/api/v1/campanhas/{id}",id).header("X-Campanha-Revisao",atual.path("revisaoControle").asLong())
+            .contentType(MediaType.APPLICATION_JSON).content(payload.toString())).andExpect(status().isOk());
+        var segunda=mockMvc.perform(post("/api/v1/campanhas/{id}/simulacao-python",id)
+            .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.versaoProgramaPython").value(2)).andReturn();
+        JsonNode resultado2=objectMapper.readTree(segunda.getResponse().getContentAsString());
+        assertThat(resultado2.path("checksumPython").asText()).isNotEqualTo(resultado1.path("checksumPython").asText());
+        assertThat(resultado2.path("cenario100").path("comissaoProjetada").decimalValue())
+            .isGreaterThan(resultado1.path("cenario100").path("comissaoProjetada").decimalValue());
+        assertThat(simulacaoRepository.findById(UUID.fromString(resultado1.path("id").asText())).orElseThrow().getStatusAceite())
+            .isEqualTo(StatusAceiteSimulacao.INVALIDADA);
     }
 
     @Test

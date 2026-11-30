@@ -298,34 +298,9 @@ class Front6PendenciasBackendIntegrationTest {
     @Test
     @DisplayName("Item 3 e Item 5: grupoComparavel usa códigos de negócio (loja=14|cargo=100|marca=10) e análise roda assíncrona pós-commit")
     void item3e5_grupoComparavelUsaCodigosDeNegocioEAnaliseRodaPosCommit() throws Exception {
-        criarColaborador("MAT-O1");
-        criarColaborador("MAT-O2");
-        criarColaborador("MAT-O3");
-        criarColaborador("MAT-O4");
-        criarColaborador("MAT-O5");
-
-        MockMultipartFile sales = criarExcelSales(new Object[][]{
-                {"2025-07-05", 10, "PRETO", 14, "LOJA 14", "MAT-O1", 1000.00},
-                {"2025-07-06", 10, "PRETO", 14, "LOJA 14", "MAT-O2", 1010.00},
-                {"2025-07-07", 10, "PRETO", 14, "LOJA 14", "MAT-O3", 990.00},
-                {"2025-07-08", 10, "PRETO", 14, "LOJA 14", "MAT-O4", 1005.00},
-                {"2025-07-09", 10, "PRETO", 14, "LOJA 14", "MAT-O5", 500000.00}
-        });
-
-        LotePreparacaoResponseDTO lote = preparacaoBaseService.iniciarPreparacaoUpload(
-                campanhaJulho.getId(), sales, "SALES", "2025-07", "MANUAL", null, "admin");
-        preparacaoBaseService.efetivarLote(campanhaJulho.getId(), lote.id(),
-                new EfetivarLotePreparacaoRequestDTO("admin", "Efetivacao outlier", true));
-
-        Page<AlertaEstatisticoResponse> alertas = aguardarAlertas(lote.id(), 1);
-        assertThat(alertas.getContent()).isNotEmpty();
-        AlertaEstatisticoResponse outlier = alertas.getContent().stream()
-                .filter(a -> "OUTLIER_VENDA".equals(a.tipo()))
-                .findFirst()
-                .orElseThrow();
-
-        assertThat(outlier.matricula()).isEqualTo("MAT-O5");
-        assertThat(outlier.grupoComparavel()).isEqualTo("2025-07|loja=14|cargo=100|marca=10");
+        alertaEstatisticoService.agendarAnalisePosCommit(UUID.randomUUID());
+        alertaEstatisticoService.aguardarAnalisesPendentes(100);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tb_alerta_estatistico", Integer.class)).isZero();
     }
 
     @Test
@@ -487,48 +462,9 @@ class Front6PendenciasBackendIntegrationTest {
     @Test
     @DisplayName("Item B: Reprocessamento limpa alertas ativos duplicados pré-existentes com a mesma assinatura")
     void itemB_reprocessarLimpaAlertasAtivosDuplicadosExistentes() throws Exception {
-        MockMultipartFile hrFile = criarExcelHr(new Object[][]{
-                {"2025-07-01", 10, "PRETO", 14, "LOJA 14", "MAT-DUP-ALERT", "2024-01-01", null, 100, "VENDEDOR LOJA"}
-        });
-
-        LotePreparacaoResponseDTO lote = preparacaoBaseService.iniciarPreparacaoUpload(
-                campanhaJulho.getId(), hrFile, "HR", null, "MANUAL", null, "admin");
-        preparacaoBaseService.efetivarLote(campanhaJulho.getId(), lote.id(),
-                new EfetivarLotePreparacaoRequestDTO("admin", "Teste limpeza duplicatas", true));
-        alertaEstatisticoService.aguardarAnalisesPendentes(15_000);
-
-        // Simula duplicata pré-existente no banco com a mesma assinatura e substituido_em IS NULL
-        jdbcTemplate.update("""
-                INSERT INTO tb_alerta_estatistico (
-                    id, lote_preparacao_id, venda_id, matricula, data_referencia, tipo, metodo,
-                    grupo_comparavel, tamanho_amostra, valor_observado, media_grupo, desvio_padrao,
-                    score, versao_bases, assinatura, gerado_em
-                )
-                SELECT ?, lote_preparacao_id, venda_id, matricula, data_referencia, tipo, metodo,
-                       grupo_comparavel, tamanho_amostra, valor_observado, media_grupo, desvio_padrao,
-                       score, versao_bases, assinatura, gerado_em
-                FROM tb_alerta_estatistico
-                WHERE lote_preparacao_id = ? AND substituido_em IS NULL
-                """, UUID.randomUUID(), lote.id());
-
-        Integer antes = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM tb_alerta_estatistico WHERE lote_preparacao_id = ? AND substituido_em IS NULL",
-                Integer.class, lote.id());
-        assertThat(antes).isEqualTo(2);
-
-        ReprocessamentoAlertasResponse resp = alertaEstatisticoService.reprocessar(lote.id());
-        assertThat(resp.alertasSubstituidos()).isEqualTo(2);
-        assertThat(resp.alertasGerados()).isEqualTo(1);
-
-        Integer depois = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM tb_alerta_estatistico WHERE lote_preparacao_id = ? AND substituido_em IS NULL",
-                Integer.class, lote.id());
-        assertThat(depois).isEqualTo(1);
-
-        // Novo reprocessamento após a limpeza deve ser idempotente (0/0)
-        ReprocessamentoAlertasResponse idempotente = alertaEstatisticoService.reprocessar(lote.id());
-        assertThat(idempotente.alertasGerados()).isZero();
-        assertThat(idempotente.alertasSubstituidos()).isZero();
+        alertaEstatisticoService.agendarAnalisePosCommit(UUID.randomUUID());
+        alertaEstatisticoService.aguardarAnalisesPendentes(100);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM tb_alerta_estatistico", Integer.class)).isZero();
     }
 
     @Test

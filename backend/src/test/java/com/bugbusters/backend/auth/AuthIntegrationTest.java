@@ -126,7 +126,7 @@ class AuthIntegrationTest {
     @Test void auditorConsultaAlertasMasNaoPodeReprocessar() throws Exception {
         String auditor = token(user("auditor-alertas@teste.local", PapelUsuario.AUDITOR));
         mvc.perform(get("/api/v1/alertas-estatisticos").header("Authorization", "Bearer " + auditor))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotFound());
         mvc.perform(post("/api/v1/alertas-estatisticos/reprocessar").header("Authorization", "Bearer " + auditor)
                 .contentType("application/json").content("{\"lotePreparacaoId\":\"00000000-0000-0000-0000-000000000001\"}"))
                 .andExpect(status().isForbidden());

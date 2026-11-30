@@ -5,6 +5,7 @@ import com.bugbusters.backend.service.AplicacaoCalibracaoService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "features.orcamento", havingValue = "true")
 @RestController
 @RequestMapping("/api/v1/simulacoes/{id}")
 public class CalibracaoSimulacaoController {

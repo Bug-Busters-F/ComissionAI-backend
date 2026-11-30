@@ -90,6 +90,19 @@ public class CampanhaProgramaPythonService {
     }
 
     @Transactional
+    public void regenerarPorAlteracaoRegras(CampanhaVersao versao) {
+        var atual = programaPythonRepository.findFirstByCampanhaVersaoIdOrderByVersaoProgramaDesc(versao.getId());
+        if (atual.isEmpty()) return; // O primeiro programa é gerado ao simular ou abrir a revisão opcional.
+        var regras = regraRepository.findAllByCampanhaVersaoIdAndRemovidoEmIsNullOrderByIdAsc(versao.getId());
+        String codigo = gerarCodigoConsolidado(versao, regras);
+        if (atual.isPresent() && Objects.equals(atual.get().getCodigoFonte(), codigo)) return;
+        var novo = new CampanhaProgramaPython(versao, atual.map(p -> p.getVersaoPrograma() + 1).orElse(1), codigo);
+        novo.setJustificativa("Programa gerado a partir das regras atuais. Revisão técnica opcional.");
+        programaPythonRepository.save(novo);
+        versao.setProgramaPythonAprovado(null);
+    }
+
+    @Transactional
     public ProgramaPythonResponse salvarOuAtualizarCodigo(Long campanhaId, Integer versaoNumero, AtualizarProgramaPythonRequest request) {
         Campanha campanha = buscarCampanha(campanhaId);
         CampanhaVersao versao = resolverVersao(campanha, versaoNumero);
@@ -129,12 +142,12 @@ public class CampanhaProgramaPythonService {
         for (Simulacao anterior : simulacaoRepository.findAllByCampanhaVersaoId(versao.getId())) {
             anterior.setStatusAceite(StatusAceiteSimulacao.INVALIDADA);
             anterior.setInvalidadoEm(java.time.OffsetDateTime.now());
-            anterior.setMotivoInvalidacao("Programa Python alterado. Nova revisão e simulação obrigatórias.");
+            anterior.setMotivoInvalidacao("Programa Python alterado. Nova simulação necessária.");
         }
         versao.setSimulacaoAceita(null);
         versao.setStatusAprovacaoCodigo(StatusAprovacaoCodigo.INVALIDADO);
         versao.setCodigoInvalidadoEm(OffsetDateTime.now());
-        versao.setMotivoInvalidacaoCodigo("Programa Python alterado; nova revisão obrigatória.");
+        versao.setMotivoInvalidacaoCodigo("Programa Python alterado; nova simulação necessária.");
         versao.setUltimaEtapa(2); versao.setEtapaMaisAvancada(2);
         versao.setEstadoEsteira(EstadoEsteiraCampanha.EM_REVISAO_TECNICA);
         versao.setEncaminhadaGerente(false);
@@ -194,38 +207,10 @@ public class CampanhaProgramaPythonService {
         }
 
         programa = programaPythonRepository.save(programa);
-
-        // Vincula o programa aprovado na versão da campanha e avança a esteira para simulação (Etapa 3)
         versao.setProgramaPythonAprovado(programa);
-        com.bugbusters.backend.model.EstadoEsteiraCampanha estAntigo = versao.getEstadoEsteira() != null
-                ? versao.getEstadoEsteira() : com.bugbusters.backend.model.EstadoEsteiraCampanha.EM_REVISAO_TECNICA;
-        versao.setEstadoEsteira(com.bugbusters.backend.model.EstadoEsteiraCampanha.EM_SIMULACAO);
-        if (versao.isDevolvida()) {
-            versao.setDevolvidoPor(null);
-            versao.setDevolvidoEm(null);
-            versao.setMotivoDevolucao(null);
-            versao.setEtapaDevolucao(null);
-        }
-        int etapaAntiga = versao.getUltimaEtapa();
-        if (versao.getUltimaEtapa() <= 2) {
-            versao.setUltimaEtapa(3);
-        }
-        versao.setEtapaMaisAvancada(Math.max(versao.getEtapaMaisAvancada(), 3));
         campanhaVersaoRepository.save(versao);
 
-        if (transicaoRepository != null) {
-            transicaoRepository.save(new com.bugbusters.backend.model.CampanhaEsteiraTransicao(
-                    versao,
-                    etapaAntiga,
-                    3,
-                    estAntigo,
-                    com.bugbusters.backend.model.EstadoEsteiraCampanha.EM_SIMULACAO,
-                    com.bugbusters.backend.model.TipoAcaoEsteira.APROVACAO_TECNICA,
-                    aprovadoPor,
-                    request.justificativa() != null ? request.justificativa() : "Programa Python homologado tecnicamente"
-            ));
-        }
-
+        // Revisão opcional: não avança etapas nem substitui a simulação aceita.
         if (auditoriaService != null) {
             auditoriaService.registrarEvento(AuditoriaEventoContexto.builder()
                     .usuario(aprovadoPor)
@@ -276,32 +261,7 @@ public class CampanhaProgramaPythonService {
 
         programa = programaPythonRepository.save(programa);
 
-        // Desvincula o programa aprovado da versão e marca devolução técnica na esteira
-        int etapaAnterior = versao.getUltimaEtapa();
-        com.bugbusters.backend.model.EstadoEsteiraCampanha estAntigo = versao.getEstadoEsteira() != null
-                ? versao.getEstadoEsteira() : com.bugbusters.backend.model.EstadoEsteiraCampanha.EM_REVISAO_TECNICA;
-        versao.setProgramaPythonAprovado(null);
-        versao.setEstadoEsteira(com.bugbusters.backend.model.EstadoEsteiraCampanha.DEVOLVIDA);
-        versao.setDevolvidoPor(rejeitadoPor);
-        versao.setDevolvidoEm(OffsetDateTime.now());
-        versao.setMotivoDevolucao("Rejeição técnica do código Python: " + request.justificativa());
-        versao.setEtapaDevolucao(1);
-        versao.setUltimaEtapa(1);
-        campanhaVersaoRepository.save(versao);
-
-        if (transicaoRepository != null) {
-            transicaoRepository.save(new com.bugbusters.backend.model.CampanhaEsteiraTransicao(
-                    versao,
-                    etapaAnterior,
-                    1,
-                    estAntigo,
-                    com.bugbusters.backend.model.EstadoEsteiraCampanha.DEVOLVIDA,
-                    com.bugbusters.backend.model.TipoAcaoEsteira.REJEICAO_TECNICA,
-                    rejeitadoPor,
-                    request.justificativa()
-            ));
-        }
-
+        // A avaliação é consultiva. Apenas alterações do código invalidam resultados.
         if (auditoriaService != null) {
             auditoriaService.registrarEvento(AuditoriaEventoContexto.builder()
                     .usuario(rejeitadoPor)
@@ -540,14 +500,14 @@ public class CampanhaProgramaPythonService {
      */
     public static void validarIntegridadePrograma(CampanhaProgramaPython programa) {
         if (programa == null || programa.getCodigoFonte() == null || programa.getCodigoFonte().isBlank()) {
-            throw new BusinessException("O código-fonte do programa Python aprovado está vazio ou ausente.");
+            throw new BusinessException("Não foi possível preparar as regras para cálculo.");
         }
         String checksumAtual = CampanhaProgramaPython.calcularChecksum(programa.getCodigoFonte());
         if (programa.getChecksumSha256() == null
                 || !checksumAtual.equalsIgnoreCase(programa.getChecksumSha256().trim())) {
             throw new BusinessException(
                     "Divergência de integridade SHA-256 detectada no programa Python v"
-                            + programa.getVersaoPrograma() + ". Reapprove o código antes de executar."
+                            + programa.getVersaoPrograma() + ". Atualize a campanha antes de executar."
             );
         }
     }

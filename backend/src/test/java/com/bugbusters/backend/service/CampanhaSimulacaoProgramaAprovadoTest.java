@@ -21,9 +21,9 @@ class CampanhaSimulacaoProgramaAprovadoTest {
     @Test void programaCompletoHomologadoNaoExigeAprovacoesLegadas() {
         assertTrue(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
     }
-    @Test void programaPendenteNaoPodeSerPublicado() {
+    @Test void programaPendenteNaoBloqueiaPublicacao() {
         programa.setStatusAprovacao(StatusAprovacaoPrograma.PENDENTE_REVISAO);
-        assertFalse(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
+        assertTrue(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
     }
     @Test void programaDeOutraVersaoNaoPodeSerPublicado() {
         var outra = new CampanhaVersao(); outra.setId(2L); programa.setCampanhaVersao(outra);
@@ -35,13 +35,13 @@ class CampanhaSimulacaoProgramaAprovadoTest {
         programa.setChecksumSha256(checksumAprovado);
         assertFalse(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
     }
-    @Test void propostaSemProgramaMantemValidacaoLegada() {
+    @Test void revisaoAusenteNaoBloqueiaFluxo() {
         versao.setProgramaPythonAprovado(null);
-        assertFalse(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
+        assertTrue(validator.detectarDivergenciasAprovacaoCodigo(campanha).isEmpty());
     }
     @Test void simulacaoDeProgramaAnteriorContinuaBloqueada() {
         var simulacao = new Simulacao(); simulacao.setExecutadoViaPython(true);
         simulacao.setVersaoProgramaPython(1); simulacao.setChecksumPython(programa.getChecksumSha256());
-        assertTrue(validator.conferirDivergencias(campanha, simulacao).stream().anyMatch(s -> s.contains("programa atualmente aprovado")));
+        assertTrue(validator.conferirDivergencias(campanha, simulacao).stream().anyMatch(s -> s.contains("regras de cálculo atuais")));
     }
 }
