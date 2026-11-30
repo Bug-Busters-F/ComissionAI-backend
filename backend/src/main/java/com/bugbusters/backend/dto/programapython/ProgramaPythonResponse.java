@@ -52,7 +52,7 @@ public record ProgramaPythonResponse(
         @Schema(description = "Data e hora da última modificação")
         OffsetDateTime atualizadoEm,
 
-        @Schema(description = "Indica se o programa está formalmente aprovado e apto para simulação/fechamento")
+        @Schema(description = "Indica integridade do código para execução; a revisão técnica é opcional")
         boolean validoParaExecucao
 ) {
     public static ProgramaPythonResponse de(CampanhaProgramaPython entidade) {
@@ -63,10 +63,7 @@ public record ProgramaPythonResponse(
                 entidade.getChecksumSha256(),
                 CampanhaProgramaPython.calcularChecksum(entidade.getCodigoFonte())
         );
-        var versao = entidade.getCampanhaVersao();
-        boolean aprovadoAtual = versao != null && versao.getProgramaPythonAprovado() != null
-                && Objects.equals(versao.getProgramaPythonAprovado().getId(), entidade.getId());
-        boolean valido = entidade.isAprovado() && hashIntegro && aprovadoAtual;
+        boolean valido = hashIntegro;
 
         Long cId = entidade.getCampanhaVersao() != null && entidade.getCampanhaVersao().getCampanha() != null
                 ? entidade.getCampanhaVersao().getCampanha().getId() : null;

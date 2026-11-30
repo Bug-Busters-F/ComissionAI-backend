@@ -349,7 +349,7 @@ public class InterpretadorService {
                 && !temPendenciaGeralImpeditiva
                 && propostas.stream().allMatch(p -> Boolean.TRUE.equals(p.completa()));
 
-        OrcamentoExtraidoDTO orcamentoExtraido = extrairOrcamento(resposta, request.texto());
+        OrcamentoExtraidoDTO orcamentoExtraido = null;
         BigDecimal orcamentoSugerido = orcamentoExtraido != null ? orcamentoExtraido.valor() : null;
 
         return new InterpretacaoMultiplaResponse(

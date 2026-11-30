@@ -30,7 +30,7 @@ class InterpretadorOrcamentoTest {
     private AiServiceClient aiServiceClient;
 
     @Test
-    @DisplayName("Deve extrair orçamento a partir de texto com valor em reais e casas decimais")
+    @DisplayName("Não deve mais extrair orçamento a partir de texto com valor em reais e casas decimais")
     void deveExtrairOrcamentoFormatadoEmReais() {
         String texto = "Campanha Especial de Black Friday com orçamento de R$ 75.000,00 para vendedores elegíveis.";
         when(aiServiceClient.chamarServicoPythonV2(any())).thenReturn(
@@ -41,13 +41,11 @@ class InterpretadorOrcamentoTest {
                 new InterpretacaoMultiplaRequest(texto, Map.of())
         );
 
-        assertThat(res.orcamentoExtraido()).isNotNull();
-        assertThat(res.orcamentoExtraido().valor()).isEqualByComparingTo(new BigDecimal("75000.00"));
-        assertThat(res.orcamentoExtraido().origem()).isEqualTo(OrigemOrcamentoCampanha.EXTRAIDO_IA);
+        assertThat(res.orcamentoExtraido()).isNull();
     }
 
     @Test
-    @DisplayName("Deve extrair orçamento com multiplicador 'mil'")
+    @DisplayName("Não deve mais extrair orçamento com multiplicador 'mil'")
     void deveExtrairOrcamentoComMultiplicadorMil() {
         String texto = "Nova regra com verba de 250 mil reais para a equipe de vendas de calçados.";
         when(aiServiceClient.chamarServicoPythonV2(any())).thenReturn(
@@ -58,9 +56,7 @@ class InterpretadorOrcamentoTest {
                 new InterpretacaoMultiplaRequest(texto, Map.of())
         );
 
-        assertThat(res.orcamentoExtraido()).isNotNull();
-        assertThat(res.orcamentoExtraido().valor()).isEqualByComparingTo(new BigDecimal("250000"));
-        assertThat(res.orcamentoExtraido().origem()).isEqualTo(OrigemOrcamentoCampanha.EXTRAIDO_IA);
+        assertThat(res.orcamentoExtraido()).isNull();
     }
 
     @Test

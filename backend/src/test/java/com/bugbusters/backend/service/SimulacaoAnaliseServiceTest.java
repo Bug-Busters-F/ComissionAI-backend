@@ -74,7 +74,7 @@ class SimulacaoAnaliseServiceTest {
         versao.setProgramaPythonAprovado(programa);
         assertThat(com.bugbusters.backend.dto.programapython.ProgramaPythonResponse.de(programa).validoParaExecucao()).isTrue();
         versao.setProgramaPythonAprovado(null);
-        assertThat(com.bugbusters.backend.dto.programapython.ProgramaPythonResponse.de(programa).validoParaExecucao()).isFalse();
+        assertThat(com.bugbusters.backend.dto.programapython.ProgramaPythonResponse.de(programa).validoParaExecucao()).isTrue();
     }
 
 }

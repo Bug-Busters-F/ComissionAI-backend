@@ -145,8 +145,8 @@ class CampanhaEsteiraIntegrationTest {
         mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(saltoReq)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("aprovação técnica prévia do programa Python")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.etapaAtual").value(3));
     }
 
     @Test
@@ -168,8 +168,7 @@ class CampanhaEsteiraIntegrationTest {
 
         mockMvc.perform(get("/api/v1/campanhas/{id}/esteira", campanhaId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.etapaAtual").value(3))
-                .andExpect(jsonPath("$.estadoEsteira").value("EM_SIMULACAO"))
+                .andExpect(jsonPath("$.etapaAtual").value(1))
                 .andExpect(jsonPath("$.programaPythonAprovado").value(true));
     }
 
@@ -266,6 +265,8 @@ class CampanhaEsteiraIntegrationTest {
     void devePermitirDevolucaoPeloGerenteComJustificativa() throws Exception {
         Long campanhaId = criarCampanhaTeste("Campanha Devolução Gerente");
         String checksum = obterChecksum(campanhaId);
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":2}" )).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":3}" )).andExpect(status().isOk());
 
         // Aprova o programa Python para colocar a campanha na etapa 3
         AprovarProgramaPythonRequest aprovarReq = new AprovarProgramaPythonRequest(
@@ -327,6 +328,8 @@ class CampanhaEsteiraIntegrationTest {
     void deveLimparEstadoDeDevolucaoAoReavancar() throws Exception {
         Long campanhaId = criarCampanhaTeste("Campanha Limpar Devolução");
         String checksum = obterChecksum(campanhaId);
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":2}" )).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":3}" )).andExpect(status().isOk());
 
         // Aprova o programa Python para ir para etapa 3
         mockMvc.perform(post("/api/v1/campanhas/{id}/programa-python/aprovar", campanhaId)
@@ -347,6 +350,7 @@ class CampanhaEsteiraIntegrationTest {
                         .content(objectMapper.writeValueAsString(new AprovarProgramaPythonRequest("auditor@empresa.com", checksum, "Código corrigido"))))
                 .andExpect(status().isOk());
 
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":3}" )).andExpect(status().isOk());
         // Verifica que o estado de devolução foi limpo
         mockMvc.perform(get("/api/v1/campanhas/{id}/esteira", campanhaId))
                 .andExpect(status().isOk())
@@ -381,7 +385,7 @@ class CampanhaEsteiraIntegrationTest {
         // Consulta histórico
         MvcResult res = mockMvc.perform(get("/api/v1/campanhas/{id}/esteira/historico", campanhaId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(3))))
+                .andExpect(jsonPath("$", hasSize(greaterThanOrEqualTo(2))))
                 .andReturn();
 
         JsonNode items = objectMapper.readTree(res.getResponse().getContentAsString());

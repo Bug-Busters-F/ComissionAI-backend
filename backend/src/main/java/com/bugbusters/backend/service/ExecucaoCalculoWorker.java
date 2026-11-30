@@ -113,68 +113,11 @@ public class ExecucaoCalculoWorker {
                 e.setConcluidoEm(OffsetDateTime.now());
                 e.setResultado("vendas=" + resultado.totalVendasProcessadas() + ",sucessos=" + resultado.totalCalculados() + ",impedimentos=" + resultado.totalImpedimentos());
 
-                // Governança orçamentária no histórico das execuções (BACK-8)
-                BigDecimal orcamentoTotal = BigDecimal.ZERO;
-                int campanhasComOrcamento = 0;
-                List<Map<String, Object>> campanhasResumo = new ArrayList<>();
-
-                if (campanhaRepository != null) {
-                    try {
-                        String comp7 = competencia.trim().length() >= 7 ? competencia.trim().substring(0, 7) : competencia.trim();
-                        YearMonth ym = YearMonth.parse(comp7);
-                        LocalDate inicioComp = ym.atDay(1);
-                        LocalDate fimComp = ym.atEndOfMonth();
-
-                        List<Campanha> ativas = campanhaRepository.findAllByEstadoAndRemovidoEmIsNullOrderByCriadoEmDesc(EstadoCampanha.ATIVA);
-                        for (Campanha c : ativas) {
-                            CampanhaVersao versaoVigente = c.getVersaoVigente();
-                            LocalDate inicio = (versaoVigente != null && versaoVigente.getDataInicio() != null) ? versaoVigente.getDataInicio() : c.getDataInicio();
-                            LocalDate fim = (versaoVigente != null && versaoVigente.getDataFim() != null) ? versaoVigente.getDataFim() : c.getDataFim();
-                            if (inicio != null && fim != null && !inicio.isAfter(fimComp) && !fim.isBefore(inicioComp)) {
-                                BigDecimal orc = (versaoVigente != null && versaoVigente.getOrcamento() != null) ? versaoVigente.getOrcamento() : c.getOrcamento();
-                                if (orc != null && orc.compareTo(BigDecimal.ZERO) > 0) {
-                                    orcamentoTotal = orcamentoTotal.add(orc);
-                                    campanhasComOrcamento++;
-                                }
-                                Map<String, Object> cr = new LinkedHashMap<>();
-                                cr.put("campanhaId", c.getId());
-                                String tit = (versaoVigente != null && versaoVigente.getTitulo() != null) ? versaoVigente.getTitulo() : c.getTitulo();
-                                cr.put("titulo", tit);
-                                cr.put("orcamento", orc);
-                                campanhasResumo.add(cr);
-                            }
-                        }
-                    } catch (Exception ex) {
-                        LOG.warn("Erro ao consolidar orçamento das campanhas para execução {}: {}", id, ex.getMessage());
-                    }
-                }
-
-                BigDecimal comissaoApurada = resultado.valorTotalComissao() != null ? resultado.valorTotalComissao() : BigDecimal.ZERO;
-                StatusEnquadramentoOrcamento statusEnquadramento;
-                if (campanhasComOrcamento > 0 && orcamentoTotal.compareTo(BigDecimal.ZERO) > 0) {
-                    statusEnquadramento = comissaoApurada.compareTo(orcamentoTotal) <= 0
-                            ? StatusEnquadramentoOrcamento.ENQUADRADO
-                            : StatusEnquadramentoOrcamento.ACIMA_DO_TETO;
-                } else {
-                    statusEnquadramento = StatusEnquadramentoOrcamento.NAO_APLICAVEL;
-                }
-
-                e.setOrcamentoTotalCampanhas(campanhasComOrcamento > 0 ? orcamentoTotal : null);
-                e.setComissaoTotalApurada(comissaoApurada);
-                e.setStatusEnquadramentoExecucao(statusEnquadramento);
-
-                Map<String, Object> jsonMap = new LinkedHashMap<>();
-                jsonMap.put("orcamentoTotalCampanhas", campanhasComOrcamento > 0 ? orcamentoTotal : null);
-                jsonMap.put("comissaoTotalApurada", comissaoApurada);
-                jsonMap.put("statusEnquadramento", statusEnquadramento.name());
-                jsonMap.put("totalCampanhasNoPeriodo", campanhasResumo.size());
-                jsonMap.put("campanhas", campanhasResumo);
-
-                try {
-                    e.setResumoOrcamentoJson(objectMapper.writeValueAsString(jsonMap));
-                } catch (Exception ignored) {
-                    e.setResumoOrcamentoJson("{}");
-                }
+                e.setComissaoTotalApurada(resultado.valorTotalComissao() != null ? resultado.valorTotalComissao() : BigDecimal.ZERO);
+                // Colunas históricas mantidas por compatibilidade; orçamento não participa do cálculo.
+                e.setOrcamentoTotalCampanhas(null);
+                e.setStatusEnquadramentoExecucao(StatusEnquadramentoOrcamento.NAO_APLICAVEL);
+                e.setResumoOrcamentoJson(null);
 
                 repository.save(e);
                 registrarAuditoriaConclusao(e, resultado);

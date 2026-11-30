@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "features.anomalias", havingValue = "true")
 @RestController
 @RequestMapping("/api/v1/alertas-estatisticos")
 @Tag(name = "Alertas estatísticos", description = "Anomalias persistidas após efetivação de bases")

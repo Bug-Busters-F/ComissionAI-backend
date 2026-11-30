@@ -87,22 +87,18 @@ public class CampanhaController {
         return ResponseEntity.ok(campanhaService.ativarRevisao(id, request != null ? request.versaoEsperada() : null, revisao));
     }
 
-    @Operation(summary = "Confirmar ou alterar explicitamente o orçamento monetário da campanha (BACK-8)",
-            description = "Recebe o valor monetário do orçamento, valida e registra a confirmação explícita do analista antes da simulação.")
-    @ApiResponse(responseCode = "200", description = "Orçamento confirmado/atualizado com sucesso")
-    @ApiResponse(responseCode = "400", description = "Valor inválido ou estado incompatível", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
-    @ApiResponse(responseCode = "404", description = "Campanha não encontrada", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @Operation(hidden = true)
     @PatchMapping("/{id}/orcamento")
-    public ResponseEntity<OrcamentoCampanhaResponse> confirmarOuAlterarOrcamento(
+    public ResponseEntity<java.util.Map<String, String>> confirmarOuAlterarOrcamento(
             @PathVariable Long id,
             @Valid @RequestBody ConfirmarOrcamentoCampanhaRequest request) {
-        return ResponseEntity.ok(campanhaService.confirmarOuAlterarOrcamento(id, request));
+        return ResponseEntity.status(org.springframework.http.HttpStatus.GONE).body(java.util.Map.of("message", "Orçamento não faz mais parte do fluxo da campanha."));
     }
 
     @Operation(summary = "Encaminhar campanha revisada e simulada ao gerente (BACK-8)",
-            description = "Valida o enquadramento orçamentário no cenário 100% e encaminha a campanha ao gerente para aprovação final. Bloqueia se 100% exceder o teto.")
+            description = "Confere as regras e o aceite da simulação atual antes de encaminhar para aprovação final.")
     @ApiResponse(responseCode = "200", description = "Campanha encaminhada com sucesso ao gerente")
-    @ApiResponse(responseCode = "400", description = "Bloqueio por falta de orçamento confirmado, falta de simulação ou teto excedido", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Simulação ausente, desatualizada ou com impedimentos", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Campanha não encontrada", content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/{id}/encaminhar-gerente")
     public ResponseEntity<CampanhaResponse> encaminharAoGerente(

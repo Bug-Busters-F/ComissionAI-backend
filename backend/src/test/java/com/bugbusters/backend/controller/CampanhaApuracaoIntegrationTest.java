@@ -288,7 +288,7 @@ class CampanhaApuracaoIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(calcReq)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("programa Python homologado e aprovado")));
+                .andExpect(jsonPath("$.message", containsString("aprovada gerencialmente")));
     }
 
     @Test
@@ -297,6 +297,7 @@ class CampanhaApuracaoIntegrationTest {
         Long campanhaId = criarCampanhaTeste("Campanha Devolvida");
         aprovarProgramaPython(campanhaId);
 
+        mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId).contentType(MediaType.APPLICATION_JSON).content("{\"etapaAlvo\":2}" )).andExpect(status().isOk());
         // Devolve a campanha
         DevolverCampanhaRequest devReq = new DevolverCampanhaRequest(1, "Inconsistência nos percentuais", "gerente.comercial");
         mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/devolver", campanhaId)

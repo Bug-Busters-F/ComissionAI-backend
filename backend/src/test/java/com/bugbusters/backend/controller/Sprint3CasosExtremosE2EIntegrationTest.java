@@ -380,8 +380,8 @@ public class Sprint3CasosExtremosE2EIntegrationTest {
         // Conferir avanço automático para Etapa 3 na esteira
         mockMvc.perform(get("/api/v1/campanhas/{id}/esteira", campanhaId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.etapaAtual").value(3))
-                .andExpect(jsonPath("$.estadoEsteira").value("EM_SIMULACAO"));
+                .andExpect(jsonPath("$.etapaAtual").value(2))
+                .andExpect(jsonPath("$.estadoEsteira").value("EM_REVISAO_TECNICA"));
 
         // 6. Orquestrar Simulação Python com Persistência (BUG-106)
         SimulacaoPythonRequest simRequest = new SimulacaoPythonRequest(
@@ -643,8 +643,8 @@ public class Sprint3CasosExtremosE2EIntegrationTest {
         mockMvc.perform(post("/api/v1/campanhas/{id}/esteira/avancar", campanhaId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new AvancarEsteiraRequest(3, "usuario"))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString("aprovação técnica prévia do programa Python")));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.etapaAtual").value(3));
     }
 
     // =========================================================================

@@ -42,6 +42,8 @@ class ImportHashBloqueioIntegrationTest {
     @Autowired
     private ImportService service;
 
+    @Autowired private EnvioArquivoTxService envioTx;
+
     @Autowired
     private EnvioArquivoRepository envioArquivoRepository;
 
@@ -101,6 +103,18 @@ class ImportHashBloqueioIntegrationTest {
         ImportResponse resp2 = complete(fileSales, ImportType.SALES, "2026-10");
         assertEquals(ImportStatus.CONCLUIDO, resp2.status());
         assertNotEquals(resp1.reportId(), resp2.reportId());
+    }
+
+    @Test
+    void conclusaoTardiaDoProcessamentoNaoRestauraLoteExcluido() throws Exception {
+        String reg=UUID.randomUUID().toString();
+        complete(excel(new Object[][] { hr(reg) }), ImportType.HR, null);
+        var file=excel(new Object[][] {{"2026-10-03",991,"Marca Hash",991,"Loja Hash",reg,260.0}});
+        var report=complete(file,ImportType.SALES,"2026-10");
+        service.excluirLote(report.reportId(),"TEST_USER","Teste de conclusão tardia");
+        envioTx.atualizarStatusConcluido(report.reportId(),1,java.time.OffsetDateTime.now());
+        assertEquals(ImportStatus.EXCLUIDO,service.getReport(report.reportId()).status());
+        assertEquals(ImportStatus.CONCLUIDO,complete(file,ImportType.SALES,"2026-10").status());
     }
 
     @Test

@@ -81,6 +81,7 @@ public class EnvioArquivoTxService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void atualizarStatusIniciado(Long reportId, String idLote, OffsetDateTime iniciadoEm) {
         localizarLote(reportId, idLote).ifPresent(envio -> {
+            if (envio.getExcluidoEm() != null || ImportStatus.EXCLUIDO.name().equals(envio.getStatus())) return;
             if (reportId != null && envio.getReportId() == null) {
                 envio.setReportId(reportId);
             }
@@ -107,6 +108,7 @@ public class EnvioArquivoTxService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void atualizarStatusConcluido(Long reportId, String idLote, long totalLinhas, long linhasValidas, String mensagem, OffsetDateTime finalizadoEm) {
         localizarLote(reportId, idLote).ifPresent(envio -> {
+            if (envio.getExcluidoEm() != null || ImportStatus.EXCLUIDO.name().equals(envio.getStatus())) return;
             if (reportId != null && envio.getReportId() == null) {
                 envio.setReportId(reportId);
             }
@@ -152,6 +154,7 @@ public class EnvioArquivoTxService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void atualizarStatusFalhou(Long reportId, String idLote, String mensagem, OffsetDateTime finalizadoEm) {
         localizarLote(reportId, idLote).ifPresent(envio -> {
+            if (envio.getExcluidoEm() != null || ImportStatus.EXCLUIDO.name().equals(envio.getStatus())) return;
             if (reportId != null && envio.getReportId() == null) {
                 envio.setReportId(reportId);
             }
@@ -176,13 +179,13 @@ public class EnvioArquivoTxService {
 
     private java.util.Optional<EnvioArquivo> localizarLote(Long reportId, String idLote) {
         if (reportId != null) {
-            var porReport = repository.findByReportId(reportId);
+            var porReport = repository.findByReportIdForUpdate(reportId);
             if (porReport.isPresent()) {
                 return porReport;
             }
         }
         if (idLote != null && !idLote.isBlank()) {
-            return repository.findByIdLote(idLote);
+            return repository.findByIdLoteForUpdate(idLote);
         }
         return java.util.Optional.empty();
     }

@@ -54,8 +54,8 @@ class IndicadoresServiceTest {
         IndicadoresResponse resposta = service().consultar();
 
         assertEquals(1L, resposta.campanhas().get("aguardandoGerente"));
-        assertEquals(1L, resposta.pendencias().get("orcamentoNaoConfirmado"));
-        assertEquals(1L, resposta.pendencias().get("revisaoCodigo"));
+        assertFalse(resposta.pendencias().containsKey("orcamentoNaoConfirmado"));
+        assertFalse(resposta.pendencias().containsKey("revisaoCodigo"));
         assertTrue(resposta.aguardandoAcao().stream().anyMatch(a -> a.tipo().equals("APROVACAO_GERENCIAL_PENDENTE") && a.campanhaId().equals(1L)));
         assertFalse(resposta.aguardandoAcao().stream().anyMatch(a -> a.campanhaId() != null && a.campanhaId().equals(2L)));
     }

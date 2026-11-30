@@ -488,21 +488,6 @@ public class SimulacaoCenariosService {
             throw new BusinessException("A simulação foi invalidada ou rejeitada. Execute uma nova simulação.");
         }
 
-        // BACK-8: Bloqueia formalização do aceite se o custo projetado no cenário 100% exceder o teto orçamentário
-        BigDecimal orcamentoTeto = simulacao.getOrcamentoCampanha();
-        if (orcamentoTeto == null && campanha != null) {
-            orcamentoTeto = campanha.orcamentoParaRevisao();
-        }
-        if (orcamentoTeto != null && orcamentoTeto.compareTo(BigDecimal.ZERO) > 0) {
-            if (simulacao.getComissaoProjetada() != null && simulacao.getComissaoProjetada().compareTo(orcamentoTeto) > 0) {
-                BigDecimal excedente = simulacao.getComissaoProjetada().subtract(orcamentoTeto);
-                throw new BusinessException(String.format(
-                        "Aceite da simulação bloqueado: O custo total projetado de comissões no cenário 100%% (R$ %s) " +
-                        "excede o teto orçamentário da campanha (R$ %s) em R$ %s. Ajuste as regras ou revise o orçamento.",
-                        simulacao.getComissaoProjetada(), orcamentoTeto, excedente));
-            }
-        }
-
         if (campanha != null && campanhaService != null) {
             if (simulacao.getCampanhaVersao() == null && simulacao.getCampanha() == null) {
                 simulacao.setCampanhaVersao(campanha.versaoParaRevisao());
@@ -829,27 +814,10 @@ public class SimulacaoCenariosService {
                     .orElseThrow(() -> new ResourceNotFoundException("Campanha não encontrada com ID: " + request.campanhaId()));
         }
 
-        // Validação e resolução do orçamento monetário (BACK-8)
+        // Orçamento foi retirado do produto; projeções continuam baseadas nas vendas.
         BigDecimal orcamentoEfetivo = null;
         boolean orcamentoConfirmado = false;
         OrigemOrcamentoCampanha origemOrcamento = OrigemOrcamentoCampanha.NAO_DEFINIDO;
-
-        if (campanha != null) {
-            orcamentoEfetivo = campanha.orcamentoParaRevisao();
-            orcamentoConfirmado = campanha.orcamentoConfirmadoParaRevisao();
-            origemOrcamento = campanha.origemOrcamentoParaRevisao();
-
-            if (orcamentoEfetivo == null || orcamentoEfetivo.compareTo(BigDecimal.ZERO) <= 0 || !orcamentoConfirmado) {
-                throw new BusinessException(String.format(
-                        "Simulação bloqueada: A campanha ID %d ('%s') deve possuir orçamento monetário estritamente positivo e " +
-                        "formalmente confirmado antes da realização da simulação. Confirme o orçamento da proposta primeiro.",
-                        campanha.getId(), campanha.tituloParaRevisao()));
-            }
-        } else if (request.orcamento() != null && request.orcamento().compareTo(BigDecimal.ZERO) > 0) {
-            orcamentoEfetivo = request.orcamento();
-            orcamentoConfirmado = true;
-            origemOrcamento = OrigemOrcamentoCampanha.INFORMADO_USUARIO;
-        }
 
         List<RegraItemRequest> regrasAvaliadas = resolverRegras(request, campanha);
         if (regrasAvaliadas.isEmpty()) {

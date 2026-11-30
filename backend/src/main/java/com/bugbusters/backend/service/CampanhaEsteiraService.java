@@ -306,11 +306,6 @@ public class CampanhaEsteiraService {
             fechamentoService.validarPeriodoDisponivel(versao.getDataInicio(), versao.getDataFim());
         }
 
-        // Valida que o código Python está formalmente aprovado (Etapa 2)
-        if (versao.getProgramaPythonAprovado() == null || !versao.getProgramaPythonAprovado().isAprovado()) {
-            throw new BusinessException("Aprovação gerencial bloqueada: o programa Python da campanha ainda não possui homologação técnica (Etapa 2).");
-        }
-
         // Valida que a simulação foi formalmente aceita (Etapa 3)
         if (versao.getSimulacaoAceita() == null) {
             throw new BusinessException("Aprovação gerencial bloqueada: a campanha não possui simulação aceita (Etapa 3).");
@@ -402,9 +397,7 @@ public class CampanhaEsteiraService {
             if (temIncompleta) {
                 throw new BusinessException("Corrija as regras incompletas antes de avançar à simulação.");
             }
-            if (versao.getProgramaPythonAprovado() == null || !versao.getProgramaPythonAprovado().isAprovado()) {
-                throw new BusinessException("O avanço para a Etapa 3 (Simulação) exige a aprovação técnica prévia do programa Python na Etapa 2.");
-            }
+
         }
         if (etapaAlvo == 4) {
             if (versao.getSimulacaoAceita() == null) {

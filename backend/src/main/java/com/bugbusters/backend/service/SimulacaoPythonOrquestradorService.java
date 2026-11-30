@@ -88,6 +88,9 @@ public class SimulacaoPythonOrquestradorService {
             throw new BusinessException("Execute a simulação na proposta editável atual da campanha.");
         fechamentoService.validarPeriodoDisponivel(versao.getDataInicio(), versao.getDataFim());
 
+        programaPythonService.obterOuGerarProgramaAtual(campanhaId, versao.getNumero());
+        CampanhaProgramaPython programaAtual = resolverProgramaPython(campanhaId, versao, request.versaoPrograma());
+
         String solicitacaoHash = hashSolicitacao(request, campanhaId, versao.getNumero());
         if (request.solicitacaoId() != null) {
             var anterior = simulacaoRepository.findBySolicitacaoPythonId(request.solicitacaoId());
@@ -97,10 +100,7 @@ public class SimulacaoPythonOrquestradorService {
                         || registrada.getInvalidadoEm() != null
                         || !java.util.Objects.equals(registrada.getHashProposta(), simulacaoValidator.calcularHashPropostaCampanha(
                                 versao.getDataInicio(), versao.getDataFim(), regraRepository.findAllByCampanhaVersaoIdAndRemovidoEmIsNullOrderByIdAsc(versao.getId()), registrada.getCompetencia()))
-                        || versao.getOrcamento() == null || registrada.getOrcamentoCampanha() == null
-                        || versao.getOrcamento().compareTo(registrada.getOrcamentoCampanha()) != 0
-                        || versao.getProgramaPythonAprovado() == null
-                        || !java.util.Objects.equals(versao.getProgramaPythonAprovado().getChecksumSha256(), registrada.getChecksumPython()))
+                        || !java.util.Objects.equals(programaAtual.getChecksumSha256(), registrada.getChecksumPython()))
                     throw new com.bugbusters.backend.exception.ResourceConflictException("A solicitação já foi usada ou está desatualizada. Inicie uma nova simulação.");
                 return simulacaoCenariosService.buscarSimulacaoPorId(registrada.getId());
             }
@@ -117,6 +117,7 @@ public class SimulacaoPythonOrquestradorService {
             throw new BusinessException("Cliente do serviço de IA não configurado para executar o programa Python no sandbox.");
         }
 
+        versao.setProgramaPythonAprovado(programa);
         int etapaOrigem = versao.getUltimaEtapa();
         EstadoEsteiraCampanha estadoOrigem = versao.getEstadoEsteira() != null
                 ? versao.getEstadoEsteira()
@@ -192,8 +193,7 @@ public class SimulacaoPythonOrquestradorService {
                 sim.setChecksumPython(programa.getChecksumSha256());
                 sim.setVersaoProgramaPython(programa.getVersaoPrograma());
                 sim.setSaidaPythonRaw(saidaRaw);
-                analise = analiseService.analisar(sim, resp, versao, programa, regrasEntidade, itensRef.get(), Boolean.TRUE.equals(request.calibrar()));
-                sim.setAnalisePythonSnapshot(SimulacaoAnaliseService.serializar(analise));
+                sim.setAnalisePythonSnapshot(null);
                 simulacaoRepository.save(sim);
             }
         }
@@ -300,32 +300,11 @@ public class SimulacaoPythonOrquestradorService {
     }
 
     private CampanhaProgramaPython resolverProgramaPython(Long campanhaId, CampanhaVersao versao, Integer versaoDesejada) {
-        CampanhaProgramaPython programa;
-        if (versaoDesejada != null) {
-            programa = programaPythonRepository.findByCampanhaVersaoIdAndVersaoPrograma(versao.getId(), versaoDesejada)
-                    .orElseThrow(() -> new ResourceNotFoundException(String.format(
-                            "Versão %d do programa Python não encontrada para a versão %d da campanha %d.",
-                            versaoDesejada, versao.getNumero(), campanhaId
-                    )));
-        } else if (versao.getProgramaPythonAprovado() != null) {
-            programa = versao.getProgramaPythonAprovado();
-        } else {
-            programa = programaPythonRepository.findFirstByCampanhaVersaoIdOrderByVersaoProgramaDesc(versao.getId())
-                    .orElseThrow(() -> new BusinessException(
-                            "Nenhum programa Python homologado e aprovado foi encontrado para esta campanha/versão. Homologue um programa antes de simular."
-                    ));
-        }
-
-        if (versao.getProgramaPythonAprovado() == null
-                || !java.util.Objects.equals(versao.getProgramaPythonAprovado().getId(), programa.getId()))
-            throw new BusinessException("Somente o programa atualmente aprovado da proposta pode ser executado.");
-        if (!programa.isAprovado()) {
-            throw new BusinessException(String.format(
-                    "O programa Python v%d não está aprovado tecnicamente (status atual: %s). Aprove-o antes de executar a simulação.",
-                    programa.getVersaoPrograma(),
-                    programa.getStatusAprovacao()
-            ));
-        }
+        CampanhaProgramaPython programa = programaPythonRepository.findFirstByCampanhaVersaoIdOrderByVersaoProgramaDesc(versao.getId())
+                .orElseThrow(() -> new BusinessException("Não foi possível preparar as regras para simulação."));
+        if (versaoDesejada != null && !java.util.Objects.equals(versaoDesejada, programa.getVersaoPrograma()))
+            throw new BusinessException("A campanha foi atualizada. Execute a simulação da versão atual.");
+        CampanhaProgramaPythonService.validarIntegridadePrograma(programa);
         return programa;
     }
 

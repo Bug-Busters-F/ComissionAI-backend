@@ -463,19 +463,22 @@ class Pr34ReviewFixesIntegrationTest {
         // Conectar CampanhaAceitePendenciaProvider a inconsistências reais de importação
         EnvioArquivo envio = new EnvioArquivo();
         envio.setNomeArquivo("vendas-teste.csv");
-        envio.setTipoBase("VENDAS");
+        envio.setTipoBase("SALES");
+        envio.setCompetencia("2026-07");
         envio.setStatus("CONCLUIDO");
         envio.setTotalLinhas(2);
         envio.setLinhasValidas(0);
         envio.setRejeicaoIntegral(false);
         envio.setReportId(998877L);
         envio = envioArquivoRepository.save(envio);
+        secureMvc.perform(post("/api/v1/campanhas/{id}/anexos-base", campanhaId).header("Authorization", "Bearer " + tkGerente)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"reportId\":998877}")).andExpect(status().isCreated());
 
         InconsistenciaImportacao incAlvo = inconsistenciaRepository.save(
-                new InconsistenciaImportacao(envio, 10, "cod_loja", "Loja ausente linha 10", "CRITICA")
+                new InconsistenciaImportacao(envio, 10, "cod_loja", "Loja a conferir linha 10", "ADVERTENCIA")
         );
         InconsistenciaImportacao incIrma = inconsistenciaRepository.save(
-                new InconsistenciaImportacao(envio, 20, "cod_loja", "Loja ausente linha 20", "CRITICA")
+                new InconsistenciaImportacao(envio, 20, "cod_loja", "Loja a conferir linha 20", "ADVERTENCIA")
         );
 
         AceitarPendenciaRequest aceitaInc = new AceitarPendenciaRequest(

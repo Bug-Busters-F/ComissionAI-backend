@@ -92,6 +92,9 @@ public class CampanhaService {
         this(campanhaRepository, regraRepository, null, null, null, null);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CampanhaProgramaPythonService programasAtuais;
+
     private OrigemOrcamentoCampanha resolverOrigemOrcamento(BigDecimal orcamento, BigDecimal orcamentoExtraidoIa, boolean orcamentoConfirmado) {
         if (orcamento != null && orcamento.compareTo(BigDecimal.ZERO) > 0) {
             if (orcamentoConfirmado) {
@@ -147,9 +150,9 @@ public class CampanhaService {
         campanha.setDataFim(periodo.fim());
         campanha.setEstado(estadoFinal);
 
-        BigDecimal orcamento = request.orcamento();
-        BigDecimal orcamentoExtraidoIa = request.orcamentoExtraidoIa();
-        boolean orcamentoConfirmado = Boolean.TRUE.equals(request.orcamentoConfirmado());
+        BigDecimal orcamento = null;
+        BigDecimal orcamentoExtraidoIa = null;
+        boolean orcamentoConfirmado = false;
         OrigemOrcamentoCampanha origem = OrigemOrcamentoCampanha.NAO_DEFINIDO;
 
         if (orcamento == null && orcamentoExtraidoIa != null && orcamentoExtraidoIa.compareTo(BigDecimal.ZERO) > 0) {
@@ -228,7 +231,7 @@ public class CampanhaService {
     public CampanhaResponse buscarPorId(Long id) {
         Campanha campanha = campanhaRepository.findByIdAndRemovidoEmIsNull(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Campanha com ID " + id + " não encontrada ou removida."));
-        
+
         List<Regra> regras = regrasDaVersaoExibida(campanha);
 
         return mapearParaResponse(campanha, regras);
@@ -358,18 +361,7 @@ public class CampanhaService {
         proposta.setDataInicio(periodo.inicio());
         proposta.setDataFim(periodo.fim());
 
-        if (request.orcamento() != null) {
-            proposta.setOrcamento(request.orcamento());
-            proposta.setOrcamentoExtraidoIa(request.orcamentoExtraidoIa());
-            boolean orcConfirmado = Boolean.TRUE.equals(request.orcamentoConfirmado());
-            proposta.setOrcamentoConfirmado(orcConfirmado);
-            proposta.setOrigemOrcamento(resolverOrigemOrcamento(request.orcamento(), request.orcamentoExtraidoIa(), orcConfirmado));
-            if (orcConfirmado) {
-                proposta.setOrcamentoConfirmadoPor(usuarioAtualProvider.obterUsuarioAtual(request.orcamentoConfirmadoPor()));
-                proposta.setOrcamentoConfirmadoEm(OffsetDateTime.now());
-            }
-            proposta.setJustificativaOrcamento(request.justificativaOrcamento());
-        }
+
         proposta.setEncaminhadaGerente(false);
 
         invalidarAceiteCampanha(campanha, "Aceite invalidado por edição na proposta da campanha (regras ou vigência alteradas).");
@@ -399,24 +391,14 @@ public class CampanhaService {
         }
 
         List<Regra> regrasSalvas = regraRepository.saveAll(novasRegras);
+        if (programasAtuais != null) programasAtuais.regenerarPorAlteracaoRegras(proposta);
 
         if (campanha.getVersaoVigente() == null) {
             // Campanha ainda não publicada: a proposta é sua representação corrente.
             campanha.setTitulo(request.titulo()); campanha.setTextoOriginal(request.textoOriginal());
             campanha.setDataInicio(periodo.inicio()); campanha.setDataFim(periodo.fim());
             campanha.setEstado(EstadoCampanha.DRAFT);
-            if (request.orcamento() != null) {
-                campanha.setOrcamento(request.orcamento());
-                campanha.setOrcamentoExtraidoIa(request.orcamentoExtraidoIa());
-                boolean orcConfirmado = Boolean.TRUE.equals(request.orcamentoConfirmado());
-                campanha.setOrcamentoConfirmado(orcConfirmado);
-                campanha.setOrigemOrcamento(resolverOrigemOrcamento(request.orcamento(), request.orcamentoExtraidoIa(), orcConfirmado));
-                if (orcConfirmado) {
-                    campanha.setOrcamentoConfirmadoPor(request.orcamentoConfirmadoPor() != null ? request.orcamentoConfirmadoPor() : "usuario");
-                    campanha.setOrcamentoConfirmadoEm(OffsetDateTime.now());
-                }
-                campanha.setJustificativaOrcamento(request.justificativaOrcamento());
-            }
+
             campanha.setEncaminhadaGerente(false);
         }
         campanha.setAtualizadoEm(OffsetDateTime.now());
@@ -493,8 +475,8 @@ public class CampanhaService {
         Regra r = new Regra();
         r.setCampanha(campanha);
 
-        String nome = (item.nome() != null && !item.nome().isBlank()) 
-                ? item.nome() 
+        String nome = (item.nome() != null && !item.nome().isBlank())
+                ? item.nome()
                 : "Regra " + (item.blocoId() != null ? item.blocoId() : indice) + " - " + campanha.getTitulo();
         r.setNome(nome);
 
@@ -1431,15 +1413,6 @@ public class CampanhaService {
             }
         }
 
-        BigDecimal orcamento = campanha.orcamentoParaRevisao();
-        boolean orcamentoConfirmado = campanha.orcamentoConfirmadoParaRevisao();
-
-        if (orcamento == null || orcamento.compareTo(BigDecimal.ZERO) <= 0 || !orcamentoConfirmado) {
-            throw new BusinessException(String.format(
-                    "Encaminhamento ao gerente bloqueado: A campanha ID %d ('%s') não possui orçamento formalmente confirmado.",
-                    campanha.getId(), campanha.tituloParaRevisao()));
-        }
-
         Simulacao sim = null;
         if (request != null && request.simulacaoId() != null) {
             sim = simulacaoRepository.findById(request.simulacaoId())
@@ -1462,20 +1435,6 @@ public class CampanhaService {
 
         if (sim.getStatusAceite() == StatusAceiteSimulacao.INVALIDADA || sim.getStatusAceite() == StatusAceiteSimulacao.REJEITADA) {
             throw new BusinessException("Encaminhamento ao gerente bloqueado: A simulação mais recente está invalidada ou rejeitada. Realize uma nova simulação.");
-        }
-
-        BigDecimal custo100 = sim.getComissaoProjetada();
-        if (custo100 != null && custo100.compareTo(orcamento) > 0) {
-            BigDecimal excedente = custo100.subtract(orcamento);
-            throw new BusinessException(String.format(
-                    "Não é permitido encaminhar ao gerente: o cenário base de 100%% da meta excede o orçamento estabelecido para a campanha " +
-                    "(custo projetado: R$ %s, teto: R$ %s, excedente: R$ %s). Ajuste as regras ou revise o orçamento antes de encaminhar.",
-                    custo100, orcamento, excedente));
-        }
-
-        if (Boolean.FALSE.equals(sim.getEnquadrado100()) || StatusEnquadramentoOrcamento.ACIMA_DO_TETO.equals(sim.getStatusEnquadramento100())) {
-            throw new BusinessException("Não é permitido encaminhar ao gerente: o cenário base de 100% da meta excede o orçamento estabelecido para a campanha. " +
-                    "Ajuste as regras ou revise o orçamento antes de encaminhar.");
         }
 
         if (sim.getStatusAceite() != StatusAceiteSimulacao.ACEITA) {

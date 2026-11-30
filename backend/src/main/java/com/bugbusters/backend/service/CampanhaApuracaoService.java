@@ -131,24 +131,6 @@ public class CampanhaApuracaoService {
             throw new BusinessException("A campanha está devolvida e não pode ser executada para apuração definitiva. Ajuste a proposta antes de calcular.");
         }
 
-        // 3. Validação do Programa Python homologado
-        CampanhaProgramaPython programa = versao.getProgramaPythonAprovado();
-        if (programa == null || !programa.isAprovado()) {
-            if (programaPythonRepository != null) {
-                programa = programaPythonRepository.findFirstByCampanhaVersaoIdAndStatusAprovacao(
-                        versao.getId(), StatusAprovacaoPrograma.APROVADO
-                ).orElse(null);
-            }
-        }
-
-        if (programa == null || !programa.isAprovado()) {
-            throw new BusinessException("A campanha não possui um programa Python homologado e aprovado tecnicamente para o cálculo definitivo.");
-        }
-        CampanhaProgramaPythonService.validarIntegridadePrograma(programa);
-        if (aiServiceClient == null) {
-            throw new BusinessException("Cliente do serviço de IA não configurado para executar o programa Python na apuração definitiva.");
-        }
-
         // 4. Validação de Pendências e Riscos (BUG-102)
         if (pendenciaService != null) {
             ResumoPendenciasCampanhaResponse resumoPendencias = pendenciaService.listarPendencias(campanhaId, versao.getNumero());
@@ -166,6 +148,18 @@ public class CampanhaApuracaoService {
                 || versao.getStatus() == StatusVersaoCampanha.PUBLICADA;
         if (!aprovadaParaApuracao) {
             throw new BusinessException("A campanha/versão precisa estar aprovada gerencialmente ou publicada/ativa antes de executar a apuração definitiva.");
+        }
+
+        // Executa exatamente o programa registrado na simulação aceita da versão publicada.
+        var simulacaoAceita = versao.getSimulacaoAceita();
+        CampanhaProgramaPython programa = simulacaoAceita != null && simulacaoAceita.getVersaoProgramaPython() != null
+                ? programaPythonRepository.findByCampanhaVersaoIdAndVersaoPrograma(versao.getId(), simulacaoAceita.getVersaoProgramaPython()).orElse(null)
+                : versao.getProgramaPythonAprovado();
+        if (programa == null || (simulacaoAceita != null && simulacaoAceita.isExecutadoViaPython() && !Objects.equals(programa.getChecksumSha256(), simulacaoAceita.getChecksumPython())))
+            throw new BusinessException("As regras não correspondem à simulação aceita. Atualize a campanha antes de apurar.");
+        CampanhaProgramaPythonService.validarIntegridadePrograma(programa);
+        if (aiServiceClient == null) {
+            throw new BusinessException("Cliente do serviço de IA não configurado para executar o programa Python na apuração definitiva.");
         }
 
         // 5. Determinação da Competência e Período
